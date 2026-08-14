@@ -9,7 +9,7 @@ A multi-architecture image for `linux/amd64` and `linux/arm64` is published to
 GHCR when a `v*` Git tag is pushed:
 
 ```sh
-docker pull ghcr.io/arcticlampyrid/tgpa-turborxnas:v1.1.2-190
+docker pull ghcr.io/arcticlampyrid/tgpa-turborxnas:latest
 ```
 
 The `latest` tag points to the most recently published release. The prebuilt
