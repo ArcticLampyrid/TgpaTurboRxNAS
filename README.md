@@ -82,7 +82,7 @@ auth:
   truenas:
     endpoint: ws://[::1]:8080/api/current
     requires_roles:
-    - APP_WRITE
+    - APPS_WRITE
 ```
 
 - `endpoint` must point to JSON-RPC 2.0 over WebSocket API of TrueNAS.
