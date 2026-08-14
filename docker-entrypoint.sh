@@ -6,7 +6,8 @@ readonly DATA_DIR="${DATA_PATH:-/var/lib/tgpa}"
 readonly RUNTIME_DIR=/run/tgpa
 readonly BACKEND="${APP_DIR}/bin/mtgpa_server"
 readonly GATEWAY="${APP_DIR}/bin/tgpa-gateway"
-readonly WEB_BRIDGE=/usr/local/bin/tgpa-web-bridge
+readonly WEB_BRIDGE=/usr/local/bin/web-bridge
+readonly WEB_BRIDGE_CONFIG=${DATA_DIR}/web-bridge-config.yaml
 
 mkdir -p "${DATA_DIR}" "${RUNTIME_DIR}"
 rm -f "${TGPA_GATEWAY_SOCKET:-${RUNTIME_DIR}/tgpa-gateway.sock}"
@@ -44,7 +45,15 @@ fi
 
 # fnOS normally publishes the gateway socket and marks authenticated admin
 # requests. The bridge supplies both pieces of that platform contract.
-"${WEB_BRIDGE}" &
+web_bridge_args=(
+    --bind "[::]:${TGPA_GATEWAY_PORT}"
+    --app-unix-socket "${TGPA_GATEWAY_SOCKET}"
+    --app-route '/app/com-tencent-tgpa-turborxnas'
+)
+if [[ -f "${WEB_BRIDGE_CONFIG}" ]]; then
+    web_bridge_args+=(--config-file "${WEB_BRIDGE_CONFIG}")
+fi
+"${WEB_BRIDGE}" "${web_bridge_args[@]}" &
 web_pid=$!
 
 set +e

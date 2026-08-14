@@ -1,4 +1,4 @@
-FROM docker.m.daocloud.io/library/debian:bookworm-slim AS unpack
+FROM debian:bookworm-slim AS unpack
 
 ARG TARGETARCH
 
@@ -16,16 +16,23 @@ RUN case "${TARGETARCH}" in \
     && tar -xzf /tmp/app.tgz -C /opt/tgpa \
     && chmod 0755 /opt/tgpa/bin/mtgpa_server /opt/tgpa/bin/tgpa-gateway
 
-FROM docker.m.daocloud.io/library/golang:1.24-bookworm AS bridge
 
-WORKDIR /src
-COPY web-bridge.go .
-RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /tgpa-web-bridge web-bridge.go
+FROM lukemathwalker/cargo-chef:latest-rust-slim-bookworm AS bridge-planner
+WORKDIR /app
+COPY web-bridge/. .
+RUN cargo chef prepare --recipe-path recipe.json
 
-FROM docker.m.daocloud.io/library/debian:bookworm-slim
+FROM lukemathwalker/cargo-chef:latest-rust-slim-bookworm AS bridge-builder
+WORKDIR /app
+COPY --from=bridge-planner /app/recipe.json recipe.json
+RUN cargo chef cook --release --recipe-path recipe.json
+COPY web-bridge/. .
+RUN cargo build --release
+RUN strip target/release/web-bridge
+
+FROM debian:bookworm-slim AS runtime
 
 ENV DATA_PATH=/var/lib/tgpa \
-    TGPA_GATEWAY_LISTEN=0.0.0.0 \
     TGPA_GATEWAY_PORT=18080 \
     TGPA_GATEWAY_SOCKET=/run/tgpa/tgpa-gateway.sock \
     TGPA_STATIC_ROOT=/opt/tgpa/static \
@@ -37,7 +44,7 @@ ENV DATA_PATH=/var/lib/tgpa \
 
 WORKDIR /opt/tgpa
 COPY --from=unpack /opt/tgpa /opt/tgpa
-COPY --from=bridge /tgpa-web-bridge /usr/local/bin/tgpa-web-bridge
+COPY --from=bridge-builder /app/target/release/web-bridge /usr/local/bin/web-bridge
 COPY docker-entrypoint.sh /usr/local/bin/tgpa-entrypoint
 
 RUN chmod 0755 /usr/local/bin/tgpa-entrypoint \

@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Login | Web Bridge</title>
+  <style>
+    :root { color-scheme: light; font-family: system-ui, sans-serif; }
+    html, body { min-height: 100%; margin: 0; }
+    body { display: grid; place-items: center; background: #eef2f7; color: #16202a; }
+    .backdrop { position: fixed; inset: 0; background: rgb(16 24 40 / 38%); }
+    .dialog { position: relative; width: min(390px, calc(100vw - 40px)); box-sizing: border-box; padding: 28px; border-radius: 14px; background: white; box-shadow: 0 20px 60px rgb(16 24 40 / 25%); }
+    h1 { margin: 0 0 8px; font-size: 22px; }
+    p { margin: 0 0 22px; color: #667085; font-size: 14px; }
+    label { display: block; margin: 14px 0 6px; font-size: 13px; font-weight: 600; }
+    input { width: 100%; box-sizing: border-box; padding: 10px 12px; border: 1px solid #d0d5dd; border-radius: 8px; font: inherit; }
+    button { width: 100%; margin-top: 20px; padding: 11px 14px; border: 0; border-radius: 8px; background: #1769e0; color: white; font: inherit; font-weight: 600; cursor: pointer; }
+    button:disabled { cursor: wait; opacity: .65; }
+    #otp-row, #error { display: none; }
+    #error { margin-top: 14px; color: #b42318; font-size: 13px; }
+  </style>
+</head>
+<body>
+  <div class="backdrop"></div>
+  <main class="dialog" role="dialog" aria-modal="true" aria-labelledby="title">
+    <h1 id="title">Sign in</h1>
+    <p id="description">Enter your account credentials to continue.</p>
+    <form id="login-form">
+      <label for="username">Username</label>
+      <input id="username" name="username" autocomplete="username" required>
+      <label for="password">Password</label>
+      <input id="password" name="password" type="password" autocomplete="current-password" required>
+      <div id="otp-row">
+        <label for="otp">One-time password</label>
+        <input id="otp" name="otp" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}">
+      </div>
+      <button id="submit" type="submit">Sign in</button>
+      <div id="error" role="alert"></div>
+    </form>
+  </main>
+  <script>
+  (() => {
+    const params = new URLSearchParams(window.location.search);
+    const requestedNext = params.get("next") || "/";
+    const next = requestedNext.startsWith("/") && !requestedNext.startsWith("//")
+      ? requestedNext
+      : "/";
+    const form = document.getElementById("login-form");
+    const button = document.getElementById("submit");
+    const error = document.getElementById("error");
+    const otpRow = document.getElementById("otp-row");
+    let mfaToken = null;
+
+    form.addEventListener("submit", async event => {
+      event.preventDefault();
+      error.style.display = "none";
+      button.disabled = true;
+      const data = new FormData(form);
+      const payload = mfaToken
+        ? { factor: "otp", mfa_token: mfaToken, otp: data.get("otp") }
+        : { factor: "userpass", username: data.get("username"), password: data.get("password") };
+      try {
+        const response = await fetch("/bridge-api/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "same-origin",
+          body: JSON.stringify(payload)
+        });
+        const result = await response.json();
+        if (result.status === "success") {
+          window.location.assign(next);
+          return;
+        }
+        if (result.status === "need_mfa") {
+          mfaToken = result.mfa_token;
+          otpRow.style.display = "block";
+          document.getElementById("otp").required = true;
+          document.getElementById("otp").focus();
+          document.getElementById("description").textContent = "Enter the one-time password from your authenticator.";
+        } else {
+          error.textContent = result.message || "Authentication failed.";
+          error.style.display = "block";
+        }
+      } catch (_) {
+        error.textContent = "The login service is unavailable.";
+        error.style.display = "block";
+      } finally {
+        button.disabled = false;
+      }
+    });
+  })();
+  </script>
+</body>
+</html>

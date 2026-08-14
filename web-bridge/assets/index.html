@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Web Bridge</title>
+  <style>
+    html, body, iframe { width: 100%; height: 100%; margin: 0; border: 0; }
+    body { overflow: hidden; background: #f5f7fa; }
+  </style>
+</head>
+<body>
+  <iframe id="app-main" title="App Main"></iframe>
+  <script src="/penpal.min.js"></script>
+  <script>
+  (() => {
+    const frame = document.getElementById("app-main");
+    const theme = window.matchMedia('(prefers-color-scheme: dark)').matches ? "dark" : "light";
+    const platformConfig = {
+      systemVersion: "1.2.0302",
+      theme,
+      language: "zh-CN",
+      systemLanguage: "zh-CN",
+      format: { date: "YYYY-MM-DD", time: "24h" }
+    };
+
+    const unsupported = method => {
+      throw new Error(`${method} is not supported by this web bridge`);
+    };
+
+    const methods = {
+      getPlatformConfig: () => platformConfig,
+      setTitle: title => {
+        if (typeof title === "string") document.title = title;
+      },
+      setExitPageTips: () => undefined,
+      openFile: () => unsupported("openFile"),
+      openFileManager: () => unsupported("openFileManager"),
+      openFileManagerApp: () => unsupported("openFileManagerApp"),
+      openApp: () => unsupported("openApp"),
+      openCustomApp: () => unsupported("openCustomApp"),
+      openAppSetting: () => unsupported("openAppSetting"),
+      showFileDetails: () => unsupported("showFileDetails"),
+      authorizeUserFile: () => unsupported("authorizeUserFile"),
+      authorizeSharedFile: () => unsupported("authorizeSharedFile"),
+      pickFile: () => unsupported("pickFile"),
+      close: () => undefined,
+      refreshToken: () => undefined,
+      getHostSnapshot: () => ({ host: window.location.origin }),
+      query: () => unsupported("query")
+    };
+
+    const currentLocation = () => window.location.pathname + window.location.search + window.location.hash;
+
+    const redirectToLogin = () => {
+      const next = encodeURIComponent(currentLocation());
+      window.location.replace(`/login.html?next=${next}`);
+    };
+
+    const loadApp = async () => {
+      const me = await fetch("/bridge-api/me", { credentials: "same-origin" });
+      if (me.status === 401) {
+        redirectToLogin();
+        return;
+      }
+      if (!me.ok) throw new Error("login state is unavailable");
+      const authState = await me.json();
+      if (!authState || typeof authState.requires_auth !== "boolean") {
+        throw new Error("login state is invalid");
+      }
+      if (authState.requires_auth && typeof authState.username !== "string") {
+        redirectToLogin();
+        return;
+      }
+
+      const routeResponse = await fetch("/bridge-api/app-route", { credentials: "same-origin" });
+      if (!routeResponse.ok) throw new Error("application route is unavailable");
+      const route = (await routeResponse.json()).route;
+      if (typeof route !== "string" || !route.startsWith("/") || route.startsWith("//")) {
+        throw new Error("application route is invalid");
+      }
+      const connection = Penpal.connectToChild({
+        iframe: frame,
+        childOrigin: window.location.origin,
+        methods,
+        timeout: 5000
+      });
+      connection.promise.catch(error => {
+        console.error("iframe connection failed", error);
+      });
+      frame.src = `${route}/`;
+    };
+
+    loadApp().catch(() => {
+      document.body.textContent = "The application is unavailable.";
+    });
+  })();
+  </script>
+</body>
+</html>
